@@ -1,0 +1,70 @@
+import pandas as pd
+import numpy as np
+
+print("Reading hotel booking data...")
+data = pd.read_excel("/home/ubuntu/upload/hotel_bookings.xlsx")
+
+print("Starting data cleaning...")
+
+if "reservation_status_date" in data.columns:
+    data["reservation_status_date"] = pd.to_datetime(
+        data["reservation_status_date"], errors='coerce'
+    )
+    print("Converted reservation_status_date to datetime.")
+
+missing_percent = (data.isnull().sum() / len(data)) * 100
+cols_to_remove = missing_percent[missing_percent > 80].index
+
+if len(cols_to_remove) > 0:
+    data.drop(columns=cols_to_remove, inplace=True)
+    print(f"Dropped columns with >80% missing values: {', '.join(cols_to_remove)}")
+
+if "children" in data.columns:
+    data["children"].fillna(0, inplace=True)
+    print("Filled missing values in 'children' with 0.")
+
+if "agent" in data.columns:
+    data["agent"].fillna(0, inplace=True)
+    print("Filled missing values in 'agent' with 0.")
+
+if "country" in data.columns:
+    data["country"].fillna("Unknown", inplace=True)
+    print("Filled missing values in 'country' with 'Unknown'.")
+
+if set(["adults", "children", "babies"]).issubset(data.columns):
+    before = len(data)
+    data = data[~((data["adults"] == 0) & (data["children"] == 0) & (data["babies"] == 0))]
+    print(f"Removed {before - len(data)} rows with no guests.")
+
+if "adr" in data.columns:
+    before = len(data)
+    data = data[data["adr"] >= 0]
+    print(f"Removed {before - len(data)} rows with negative ADR.")
+
+before = len(data)
+data.drop_duplicates(inplace=True)
+print(f"Removed {before - len(data)} duplicate rows.")
+
+text_cols = data.select_dtypes(include="object").columns
+for col in text_cols:
+    data[col] = data[col].astype(str).str.strip().str.lower()
+print("Standardized text columns.")
+
+if "children" in data.columns:
+    data["children"] = data["children"].astype("Int64")
+if "agent" in data.columns:
+    data["agent"] = data["agent"].astype("Int64")
+print("Converted 'children' and 'agent' to Int64.")
+
+num_cols = ["lead_time", "stays_in_weekend_nights", "stays_in_week_nights", "adr"]
+for col in num_cols:
+    if col in data.columns:
+        low = data[col].quantile(0.01)
+        high = data[col].quantile(0.99)
+        data[col] = data[col].clip(lower=low, upper=high)
+        print(f"Capped outliers in {col}.")
+
+output_path = "/home/ubuntu/cleaned_hotel_bookings_simple.xlsx"
+data.to_excel(output_path, index=False)
+print(f"Cleaned data saved to: {output_path}")
+print("Data cleaning completed.")
